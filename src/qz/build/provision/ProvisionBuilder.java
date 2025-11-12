@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Map;
 
 public class ProvisionBuilder {
     protected static final Logger log = LogManager.getLogger(ProvisionBuilder.class);
@@ -34,6 +35,10 @@ public class ProvisionBuilder {
     private JSONArray jsonSteps;
     private Arch targetArch;
     private Os targetOs;
+    /**
+     * Resources that have been copied by this instance, mapped by destination name to canonical source path
+     */
+    private Map<String, String> resources;
 
     /**
      * Parses command line input to create a "provision" folder in the dist directory for customizing the installation or startup
@@ -44,6 +49,7 @@ public class ProvisionBuilder {
         targetOs = Os.ALL;
         targetArch = Arch.ALL;
         jsonSteps = new JSONArray();
+        resources = new HashMap<>();
 
         // Wrap into JSON so that we can save it
         JSONObject jsonStep = new JSONObject();
@@ -158,25 +164,27 @@ public class ProvisionBuilder {
                     throw formatted("Resource name conflicts with provision file '%s' '%s'", fileName, step);
                 }
                 File dest = BUILD_PROVISION_FOLDER.resolve(fileName).toFile();
-                int i = 0;
                 // Avoid conflicting file names
                 String name = dest.getName();
+                String srcPath = src.getCanonicalPath();
 
-                // Avoid resource clobbering when being invoked by command line or providing certificates.
-                // Otherwise, assume the intent is to re-use the same resource (e.g. "my_script.sh", etc)
-                if(ingestFile == null || step.getType() == Type.CERT) {
-                    while(dest.exists()) {
-                        // Append "filename-1.txt" until there's no longer a conflict
-                        if (name.contains(".")) {
-                            dest = BUILD_PROVISION_FOLDER.resolve(String.format("%s-%s.%s", FilenameUtils.removeExtension(name), ++i,
-                                                                                FilenameUtils.getExtension(name))).toFile();
-                        } else {
-                            dest = BUILD_PROVISION_FOLDER.resolve(String.format("%-%", name, ++i)).toFile();
-                        }
+                for(int i = 1; dest.exists(); i++) {
+                    if (srcPath.equals(resources.get(dest.getName()))) {
+                        // This step is re-using the same resource
+                        break;
+                    }
+                    // Append "filename-1.txt" until there's no longer a conflict
+                    if (name.contains(".")) {
+                        dest = BUILD_PROVISION_FOLDER.resolve(String.format("%s-%s.%s", FilenameUtils.removeExtension(name), i, FilenameUtils.getExtension(name))).toFile();
+                    } else {
+                        dest = BUILD_PROVISION_FOLDER.resolve(String.format("%s-%s", name, i)).toFile();
                     }
                 }
+                resources.put(dest.getName(), srcPath);
 
-                FileUtils.copyFile(src, dest);
+                if (! dest.exists()) {
+                    FileUtils.copyFile(src, dest);
+                }
                 if(dest.exists()) {
                     step.setData(BUILD_PROVISION_FOLDER.relativize(dest.toPath()).toString());
                 } else {
