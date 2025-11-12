@@ -169,7 +169,9 @@ public class ProvisionBuilder {
                 String srcPath = src.getCanonicalPath();
 
                 for(int i = 1; dest.exists(); i++) {
-                    if (srcPath.equals(resources.get(dest.getName()))) {
+                    if (srcPath.equals(resources.get(dest.getName()))
+                            || FileUtils.contentEquals(dest, src)
+                    ) {
                         // This step is re-using the same resource
                         break;
                     }
