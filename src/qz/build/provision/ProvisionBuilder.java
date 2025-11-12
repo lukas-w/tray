@@ -19,6 +19,7 @@ import qz.utils.SystemUtilities;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -170,6 +171,7 @@ public class ProvisionBuilder {
 
                 for(int i = 1; dest.exists(); i++) {
                     if (srcPath.equals(resources.get(dest.getName()))
+                            || Files.isSameFile(dest.toPath(), src.toPath())
                             || FileUtils.contentEquals(dest, src)
                     ) {
                         // This step is re-using the same resource
@@ -185,7 +187,11 @@ public class ProvisionBuilder {
                 resources.put(dest.getName(), srcPath);
 
                 if (! dest.exists()) {
-                    FileUtils.copyFile(src, dest);
+                    try {
+                        Files.createLink(dest.toPath(), src.toPath());
+                    } catch(UnsupportedOperationException e) {
+                        FileUtils.copyFile(src, dest);
+                    }
                 }
                 if(dest.exists()) {
                     step.setData(BUILD_PROVISION_FOLDER.relativize(dest.toPath()).toString());
